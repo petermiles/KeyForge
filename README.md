@@ -1,3 +1,5 @@
+<img src="Media/icon.png" width="96" align="right" alt="KeyForge icon">
+
 # KeyForge
 
 A drag-and-drop key designer for World of Warcraft. Each key can cast a different spell with

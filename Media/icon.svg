@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="62%" r="75%">
+      <stop offset="0" stop-color="#6a2a08"/>
+      <stop offset="0.45" stop-color="#2a1206"/>
+      <stop offset="1" stop-color="#0b0706"/>
+    </radialGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9aa3ad"/>
+      <stop offset="0.35" stop-color="#5d6670"/>
+      <stop offset="1" stop-color="#22272d"/>
+    </linearGradient>
+    <linearGradient id="capTop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff2b0"/>
+      <stop offset="0.35" stop-color="#ffc23a"/>
+      <stop offset="1" stop-color="#ff7a12"/>
+    </linearGradient>
+    <linearGradient id="capSide" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e2600c"/>
+      <stop offset="1" stop-color="#8a2a04"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffb030" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#ff6a00" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- heat glow behind the key -->
+  <ellipse cx="256" cy="250" rx="210" ry="170" fill="url(#glow)"/>
+  <!-- anvil -->
+  <path d="M70 318 H392 C430 318 462 300 478 276 C470 312 440 340 400 348 H356
+           L340 382 C336 392 340 398 352 400 L376 404 V446 H136 V404 L160 400
+           C172 398 176 392 172 382 L156 348 H110 C88 348 74 336 70 318 Z"
+        fill="url(#steel)" stroke="#0e1114" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M84 322 H392 C420 322 446 310 462 294" fill="none" stroke="#c9d1d9" stroke-width="6" stroke-linecap="round" opacity="0.7"/>
+  <!-- keycap (side, then top) -->
+  <path d="M164 212 L128 304 H384 L348 212 Z" fill="url(#capSide)" stroke="#3a1202" stroke-width="8" stroke-linejoin="round"/>
+  <rect x="156" y="92" width="200" height="132" rx="26" fill="url(#capTop)" stroke="#3a1202" stroke-width="8"/>
+  <!-- shift arrow on the keycap -->
+  <path d="M256 108 L314 166 H282 V206 H230 V166 H198 Z" fill="#5a1a02" stroke="#5a1a02" stroke-width="6" stroke-linejoin="round"/>
+  <!-- sparks -->
+  <g fill="#ffd25a">
+    <circle cx="96" cy="150" r="7"/><circle cx="420" cy="128" r="6"/><circle cx="440" cy="196" r="4"/>
+    <circle cx="72" cy="236" r="4"/><circle cx="398" cy="70" r="4"/><circle cx="118" cy="86" r="4"/>
+  </g>
+  <g stroke="#ffb53a" stroke-width="5" stroke-linecap="round">
+    <line x1="110" y1="196" x2="86" y2="180"/><line x1="404" y1="168" x2="430" y2="152"/>
+    <line x1="386" y1="110" x2="404" y2="88"/>
+  </g>
+</svg>

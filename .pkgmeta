@@ -3,3 +3,5 @@ package-as: KeyForge
 ignore:
   - tests
   - README.md
+  - Media/icon.svg
+  - Media/icon.png

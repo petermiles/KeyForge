@@ -4,7 +4,7 @@
 ## Author: petermiles
 ## Version: 0.1.0
 ## SavedVariablesPerCharacter: KeyForgeDB
-## IconTexture: Interface\Icons\INV_Misc_Key_14
+## IconTexture: Interface\AddOns\KeyForge\Media\icon
 ## X-License: MIT
 ## X-Website: https://github.com/petermiles/KeyForge
 
