@@ -1,6 +1,8 @@
-<img src="Media/icon.png" width="96" align="right" alt="KeyForge icon">
+<p align="center">
+  <img src="Media/icon.png" width="128" alt="KeyForge icon">
+</p>
 
-# KeyForge
+<h1 align="center">KeyForge</h1>
 
 A drag-and-drop key designer for World of Warcraft. Each key can cast a different spell with
 **Shift**, **Ctrl** or **Alt/Option** held. KeyForge writes the macro for you, and you drag that
