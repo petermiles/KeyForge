@@ -75,6 +75,19 @@ function KF.IsHelpful(id)
   end
   return false
 end
+-- Self-only spells (Shadowform, Inner Fire, Blink) have no range and need no targeting.
+function KF.HasRange(id)
+  if C_Spell and C_Spell.SpellHasRange then
+    local ok, v = pcall(C_Spell.SpellHasRange, id)
+    if ok and v ~= nil then return v and true or false end
+  end
+  local name = KF.SpellName(id)
+  if name and SpellHasRange then
+    local ok, v = pcall(SpellHasRange, name)
+    if ok and v ~= nil then return v == 1 or v == true end
+  end
+  return true
+end
 -- A healing spell, judged by its description ("Heals the target ...", "restores 500 health").
 function KF.IsHeal(id)
   local d = KF.SpellDescription(id)
@@ -102,7 +115,7 @@ function KF.NewEntry(kind, id)
   local e = { kind = kind, id = id }
   if kind == "spell" then
     e.name = KF.SpellName(id)
-    e.help = KF.IsHelpful(id)
+    e.help = KF.IsHelpful(id) and KF.HasRange(id)
   end
   e.target = "auto"
   local class = UnitClass and select(2, UnitClass("player"))
@@ -144,15 +157,26 @@ local function clause(cond, e, simple)
 end
 
 -- row = { plain = entry, shift = entry, ctrl = entry, alt = entry }
-function KF.BuildMacro(row, simple)
+-- ctx (optional) = { switch = "Shadowform", layout = 1 or 2, page = 2 }: with a second bar,
+--   the switch spell on bar 1 also flips the main bar to page 2, and on bar 2 (where casting
+--   it again turns it off) back to page 1; a bar-2 spell that cancels the switch buff first
+--   (a heal in Shadowform) also flips back to page 1.
+function KF.BuildMacro(row, simple, ctx)
   if not row then return nil end
+  ctx = ctx or {}
   local casts, leaves, leaveOrder = {}, {}, {}
-  local function addLeave(e, conds)
-    if not e.leave then return end
-    local k = e.leave == "form" and "form" or ("aura:" .. (e.aura or ""))
-    if e.leave == "aura" and (not e.aura or e.aura == "") then return end
-    if not leaves[k] then leaves[k] = {}; leaveOrder[#leaveOrder + 1] = k end
-    for _, c in ipairs(conds) do leaves[k][#leaves[k] + 1] = "[" .. c .. "]" end
+  local toAlt, toMain = {}, {}
+  local function add(list, conds) for _, c in ipairs(conds) do list[#list + 1] = "[" .. c .. "]" end end
+  local function handle(e, name, conds)
+    if e.leave and not (e.leave == "aura" and (not e.aura or e.aura == "")) then
+      local k = e.leave == "form" and "form" or ("aura:" .. e.aura)
+      if not leaves[k] then leaves[k] = {}; leaveOrder[#leaveOrder + 1] = k end
+      add(leaves[k], conds)
+      if ctx.switch and ctx.layout == 2 and e.leave == "aura" and e.aura == ctx.switch then add(toMain, conds) end
+    end
+    if ctx.switch and e.kind == "spell" and name == ctx.switch then
+      if ctx.layout == 2 then add(toMain, conds) else add(toAlt, conds) end
+    end
   end
   local empty = {}
   for i = 2, #KF.MODS do
@@ -162,7 +186,7 @@ function KF.BuildMacro(row, simple)
     if name then
       local c = clause(m.cond, e, simple)
       casts[#casts + 1] = (c ~= "" and (c .. " ") or "") .. name
-      addLeave(e, { m.cond })
+      handle(e, name, { m.cond })
     else
       empty[#empty + 1] = m.cond
     end
@@ -175,7 +199,7 @@ function KF.BuildMacro(row, simple)
     -- the plain spell also fires with a modifier whose column is empty
     local conds = { "nomod" }
     for _, c2 in ipairs(empty) do conds[#conds + 1] = c2 end
-    addLeave(e, conds)
+    handle(e, name, conds)
   end
   if #casts == 0 then return nil end
   local lines = { "#showtooltip" }
@@ -186,14 +210,16 @@ function KF.BuildMacro(row, simple)
       lines[#lines + 1] = "/cancelaura " .. table.concat(leaves[k]) .. " " .. k:sub(6)
     end
   end
+  if #toMain > 0 then lines[#lines + 1] = "/changeactionbar " .. table.concat(toMain) .. " 1" end
   lines[#lines + 1] = "/cast " .. table.concat(casts, "; ")
+  if #toAlt > 0 then lines[#lines + 1] = "/changeactionbar " .. table.concat(toAlt) .. " " .. (ctx.page or 2) end
   return table.concat(lines, "\n")
 end
 
 -- The macro text, shortened (mouseover dropped) if it's over WoW's 255-letter limit.
-function KF.MacroText(row)
-  local body = KF.BuildMacro(row, false)
-  if body and #body > KF.MACRO_LIMIT then body = KF.BuildMacro(row, true) end
+function KF.MacroText(row, ctx)
+  local body = KF.BuildMacro(row, false, ctx)
+  if body and #body > KF.MACRO_LIMIT then body = KF.BuildMacro(row, true, ctx) end
   local tooLong = body and #body > KF.MACRO_LIMIT
   return body, tooLong
 end
@@ -201,6 +227,7 @@ end
 ---------------------------------------------------------------------------------------------
 -- Saved data: KeyForgeDB (per character)
 --   keys = { "1", "2", ... }   cells[key][mod] = entry   opts = { lockPage = bool }
+--   alt = { switch = { id, name }, page = 2, cells = { ... } }: the second bar (main bar page 2)
 --   snapshot.keys[combo] = what that key did before KeyForge unbound it
 ---------------------------------------------------------------------------------------------
 local DB
@@ -212,18 +239,52 @@ local function initDB()
   DB.keys = DB.keys or { unpack(KF.DEFAULT_KEYS) }
   DB.cells = DB.cells or {}
   DB.opts = DB.opts or {}
+  DB.alt = DB.alt or {}
+  DB.alt.cells = DB.alt.cells or {}
+  DB.alt.page = DB.alt.page or 2
   DB.snapshot = DB.snapshot or { keys = {} }
   DB.snapshot.keys = DB.snapshot.keys or {}
 end
 
-function KF.Cell(key, mod) return DB.cells[key] and DB.cells[key][mod] end
-function KF.SetCell(key, mod, e)
-  DB.cells[key] = DB.cells[key] or {}
-  DB.cells[key][mod] = e
-  if not next(DB.cells[key]) then DB.cells[key] = nil end
+-- layout 1 = your normal bar, layout 2 = the second bar (shown while the switch buff is on)
+local function cellsOf(layout) return layout == 2 and DB.alt.cells or DB.cells end
+function KF.Cell(key, mod, layout) local c = cellsOf(layout); return c[key] and c[key][mod] end
+function KF.SetCell(key, mod, e, layout)
+  local c = cellsOf(layout)
+  c[key] = c[key] or {}
+  c[key][mod] = e
+  if not next(c[key]) then c[key] = nil end
 end
-function KF.RowHasAny(key) return DB.cells[key] ~= nil and next(DB.cells[key]) ~= nil end
-function KF.MacroName(key) return "KF " .. key end
+function KF.RowHasAny(key, layout) local c = cellsOf(layout); return c[key] ~= nil and next(c[key]) ~= nil end
+-- The second bar's row: its own cells, else the normal bar's.
+function KF.EffectiveRow(key, layout)
+  if layout ~= 2 then return DB.cells[key] end
+  local row = {}
+  for mod, e in pairs(DB.cells[key] or {}) do row[mod] = e end
+  for mod, e in pairs(DB.alt.cells[key] or {}) do row[mod] = e end
+  return next(row) and row or nil
+end
+function KF.MacroName(key, layout) return (layout == 2 and "KF2 " or "KF ") .. key end
+function KF.AltEnabled() return DB.alt.switch ~= nil end
+function KF.SwitchName() return DB.alt.switch and (KF.SpellName(DB.alt.switch.id) or DB.alt.switch.name) end
+
+-- The action slot a key presses: main bar buttons follow the page; other bars don't.
+local BAR_BASE = { ACTIONBUTTON = 0, MULTIACTIONBAR1BUTTON = 60, MULTIACTIONBAR2BUTTON = 48,
+  MULTIACTIONBAR3BUTTON = 24, MULTIACTIONBAR4BUTTON = 36, MULTIACTIONBAR5BUTTON = 144,
+  MULTIACTIONBAR6BUTTON = 156, MULTIACTIONBAR7BUTTON = 168 }
+function KF.SlotForKey(key, layout)
+  local action = GetBindingAction(key) or ""
+  local bar, n = action:match("^(%u[%u%d]-BUTTON)(%d+)$")
+  n = tonumber(n)
+  if not bar or not BAR_BASE[bar] or not n or n > 12 then return nil, false end
+  local main = bar == "ACTIONBUTTON"
+  if layout == 2 then
+    if not main then return nil, false end
+    return (DB.alt.page - 1) * 12 + n, true
+  end
+  return BAR_BASE[bar] + n, main
+end
+function KF.OnMainBar(key) local _, main = KF.SlotForKey(key, 1); return main end
 
 function KF.NormalizeKey(s)
   s = (s or ""):upper():gsub("%s", "")
@@ -245,6 +306,7 @@ function KF.RemoveKey(key)
     if k == key then table.remove(DB.keys, i); break end
   end
   DB.cells[key] = nil
+  DB.alt.cells[key] = nil
 end
 
 ---------------------------------------------------------------------------------------------
@@ -255,11 +317,12 @@ local function keepKey(combo)
   if DB.snapshot.keys[combo] == nil then DB.snapshot.keys[combo] = GetBindingAction(combo) or "" end
 end
 
-local function writeMacro(key)
-  local name = KF.MacroName(key)
-  local body, tooLong = KF.MacroText(DB.cells[key])
+local function writeMacro(key, layout)
+  local name = KF.MacroName(key, layout)
+  local ctx = KF.AltEnabled() and { switch = KF.SwitchName(), layout = layout, page = DB.alt.page } or nil
+  local body, tooLong = KF.MacroText(KF.EffectiveRow(key, layout), ctx)
   if tooLong then
-    print_("|cffff4040The " .. key .. " row is too long for one macro|r (" .. KF.MACRO_LIMIT .. " letters). Remove a spell from it.")
+    print_("|cffff4040The " .. key .. (layout == 2 and " (second bar)" or "") .. " row is too long for one macro|r (" .. KF.MACRO_LIMIT .. " letters). Remove a spell from it.")
     body = body:sub(1, KF.MACRO_LIMIT)
   end
   local idx = GetMacroIndexByName(name)
@@ -288,7 +351,7 @@ local function freeModifierKeys()
     for i = 2, #KF.MODS do
       local m = KF.MODS[i]
       local combo = m.bind .. key
-      if KF.Cell(key, m.id) and (GetBindingAction(combo) or "") ~= "" then
+      if (KF.Cell(key, m.id) or KF.Cell(key, m.id, 2)) and (GetBindingAction(combo) or "") ~= "" then
         keepKey(combo)
         SetBinding(combo)
         changed = true
@@ -298,8 +361,25 @@ local function freeModifierKeys()
   if changed then saveBindings() end
 end
 
--- The main bar can be kept on page 1: WoW's page keys (Shift + mouse wheel, Shift-1..6 ...) are
--- unbound and the page is put back if it changes.
+-- Which main bar page you should be on: the second bar while the switch buff is on.
+function KF.InSwitch()
+  if not KF.AltEnabled() or UnitIsDeadOrGhost("player") then return false end
+  if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
+    local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, DB.alt.switch.id)
+    if ok then return aura ~= nil end
+  end
+  return false
+end
+function KF.DesiredPage() return KF.InSwitch() and DB.alt.page or 1 end
+-- Out of combat, put the main bar on the page it should be on. (In combat the macros flip it.)
+function KF.SyncPage()
+  if InCombatLockdown() or not (KF.AltEnabled() or DB.opts.lockPage) then return end
+  local want = KF.DesiredPage()
+  if GetActionBarPage and GetActionBarPage() ~= want and ChangeActionBarPage then ChangeActionBarPage(want) end
+end
+
+-- The main bar can be locked: WoW's page keys (Shift + mouse wheel, Shift-1..6 ...) are unbound
+-- and only KeyForge changes the page.
 local PAGE_CMDS = { "NEXTACTIONPAGE", "PREVIOUSACTIONPAGE", "ACTIONPAGE1", "ACTIONPAGE2",
   "ACTIONPAGE3", "ACTIONPAGE4", "ACTIONPAGE5", "ACTIONPAGE6" }
 function KF.LockPaging()
@@ -308,8 +388,34 @@ function KF.LockPaging()
   for _, cmd in ipairs(PAGE_CMDS) do
     for _, key in ipairs({ GetBindingKey(cmd) }) do keepKey(key); SetBinding(key); n = n + 1 end
   end
-  if n > 0 then saveBindings(); print_("Main bar kept on page 1 (" .. n .. " page keys unbound).") end
-  if GetActionBarPage and GetActionBarPage() ~= 1 and ChangeActionBarPage then ChangeActionBarPage(1) end
+  if n > 0 then saveBindings(); print_("Main bar locked (" .. n .. " page keys unbound).") end
+  KF.SyncPage()
+end
+
+-- Put each key's macros on the buttons that key presses (bar 1, and page 2 for the second bar).
+function KF.PlaceOnBars()
+  if InCombatLockdown() then print_("Can't change bars in combat."); return end
+  local placed, offMain = 0, {}
+  for _, key in ipairs(DB.keys) do
+    for layout = 1, (KF.AltEnabled() and 2 or 1) do
+      local idx = GetMacroIndexByName(KF.MacroName(key, layout))
+      if idx and idx > 0 and KF.EffectiveRow(key, layout) then
+        local slot = KF.SlotForKey(key, layout)
+        if slot then
+          ClearCursor(); PickupMacro(idx)
+          if GetCursorInfo() == "macro" then PlaceAction(slot); placed = placed + 1 end
+          ClearCursor()
+        elseif layout == 2 and KF.RowHasAny(key, 2) then
+          offMain[#offMain + 1] = key
+        end
+      end
+    end
+  end
+  print_("Placed " .. placed .. " macros on your bars.")
+  if #offMain > 0 then
+    print_("Not on the main bar, so they can't switch: " .. table.concat(offMain, ", ")
+      .. ". Bind those keys to main bar buttons to use the second bar.")
+  end
 end
 
 KF.pending = false
@@ -322,7 +428,10 @@ function KF.Rebuild()
   end
   KF.pending = false
   for _, key in ipairs(DB.keys) do
-    if KF.RowHasAny(key) or GetMacroIndexByName(KF.MacroName(key)) > 0 then writeMacro(key) end
+    if KF.RowHasAny(key) or GetMacroIndexByName(KF.MacroName(key)) > 0 then writeMacro(key, 1) end
+    -- second bar: only keys on the main bar (the others don't change with the page)
+    local wantAlt = KF.AltEnabled() and KF.OnMainBar(key) and KF.EffectiveRow(key, 2)
+    if wantAlt or GetMacroIndexByName(KF.MacroName(key, 2)) > 0 then writeMacro(key, 2) end
   end
   freeModifierKeys()
   if KF.RefreshUI then KF.RefreshUI() end
@@ -335,8 +444,10 @@ function KF.Restore()
   end
   saveBindings()
   for _, key in ipairs(DB.keys) do
-    local idx = GetMacroIndexByName(KF.MacroName(key))
-    if idx and idx > 0 then DeleteMacro(idx) end
+    for layout = 1, 2 do
+      local idx = GetMacroIndexByName(KF.MacroName(key, layout))
+      if idx and idx > 0 then DeleteMacro(idx) end
+    end
   end
   DB.snapshot.keys = {}
   DB.opts.lockPage = false
@@ -381,23 +492,28 @@ f:RegisterEvent("PLAYER_LOGIN")
 f:RegisterEvent("PLAYER_REGEN_ENABLED")
 f:RegisterEvent("SPELLS_CHANGED")
 f:RegisterEvent("ACTIONBAR_PAGE_CHANGED")
+f:RegisterEvent("PLAYER_DEAD")
+f:RegisterEvent("PLAYER_UNGHOST")
+f:RegisterUnitEvent("UNIT_AURA", "player")
 f:SetScript("OnEvent", function(_, ev, arg1)
   if ev == "ADDON_LOADED" then
     if arg1 == ADDON then initDB() end
   elseif not DB then
     return
   elseif ev == "PLAYER_LOGIN" then
-    C_Timer.After(2, function() KF.LockPaging(); KF.Rebuild() end)
+    C_Timer.After(2, function() KF.LockPaging(); KF.Rebuild(); KF.SyncPage() end)
   elseif ev == "PLAYER_REGEN_ENABLED" then
     if KF.pending then KF.Rebuild() end
-    if DB.opts.lockPage and GetActionBarPage and GetActionBarPage() ~= 1 then ChangeActionBarPage(1) end
+    KF.SyncPage()
   elseif ev == "SPELLS_CHANGED" then
     if KF.RefreshUI then KF.RefreshUI() end
   elseif ev == "ACTIONBAR_PAGE_CHANGED" then
-    if DB.opts.lockPage then
-      C_Timer.After(0, function()
-        if not InCombatLockdown() and GetActionBarPage() ~= 1 then ChangeActionBarPage(1) end
-      end)
+    if DB.opts.lockPage then C_Timer.After(0, KF.SyncPage) end
+    if KF.RefreshUI then KF.RefreshUI() end
+  else -- UNIT_AURA, PLAYER_DEAD, PLAYER_UNGHOST: the switch buff came or went
+    if KF.AltEnabled() then
+      local on = KF.InSwitch()
+      if on ~= KF.lastSwitch then KF.lastSwitch = on; KF.SyncPage(); if KF.RefreshUI then KF.RefreshUI() end end
     end
   end
 end)

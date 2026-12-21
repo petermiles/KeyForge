@@ -21,6 +21,7 @@ C_Spell = {
   GetSpellDescription = function(id) return SPELLS[id] and SPELLS[id][2] end,
   GetSpellInfo = function(x) local id = type(x) == "number" and x or byName[x]; return id and SPELLS[id] and { spellID = id } end,
   IsSpellHelpful = function(id) return SPELLS[id] and SPELLS[id][3] end,
+  SpellHasRange = function(id) return id ~= 15473 and id ~= 1953 end,
 }
 CLASS = "PRIEST"
 UnitClass = function() return "Priest", CLASS end
@@ -90,7 +91,20 @@ local body, tooLong = KF.MacroText(long)
 eq("long row fits", tooLong, false)
 eq("long row shortened only if needed", #full > 255 and (body ~= full) or (body == full), true)
 
--- 10. key names
+-- 10. second bar: the switch spell flips pages, heals on the second bar flip back
+local ctx1 = { switch = "Shadowform", layout = 1, page = 2 }
+local ctx2 = { switch = "Shadowform", layout = 2, page = 2 }
+eq("switch on normal bar", KF.BuildMacro({ plain = spell(589), shift = spell(15473) }, false, ctx1),
+  "#showtooltip\n/cast [mod:shift] Shadowform; Shadow Word: Pain\n/changeactionbar [mod:shift] 2")
+eq("switch on second bar", KF.BuildMacro({ plain = spell(589), shift = spell(15473) }, false, ctx2),
+  "#showtooltip\n/changeactionbar [mod:shift] 1\n/cast [mod:shift] Shadowform; Shadow Word: Pain")
+eq("heal on second bar flips back", KF.BuildMacro({ plain = spell(2061) }, false, ctx2),
+  "#showtooltip\n/cancelaura [nomod][mod:shift][mod:ctrl][mod:alt] Shadowform\n"
+  .. "/changeactionbar [nomod][mod:shift][mod:ctrl][mod:alt] 1\n/cast [@mouseover,help,nodead][] Flash Heal")
+eq("heal on normal bar doesn't page", KF.BuildMacro({ plain = spell(2061) }, false, ctx1),
+  "#showtooltip\n/cancelaura [nomod][mod:shift][mod:ctrl][mod:alt] Shadowform\n/cast [@mouseover,help,nodead][] Flash Heal")
+
+-- 11. key names
 eq("mouse4", KF.NormalizeKey("mouse4"), "BUTTON4")
 eq("lowercase", KF.NormalizeKey(" q "), "Q")
 eq("no modifiers", KF.NormalizeKey("SHIFT-1"), nil)

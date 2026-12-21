@@ -2,7 +2,7 @@
 ## Title: |cffff9a1fKey|rForge
 ## Notes: Drag-and-drop key designer: one macro per key with different spells on Shift, Ctrl and Alt/Option.
 ## Author: petermiles
-## Version: 0.1.0
+## Version: 0.2.0
 ## SavedVariablesPerCharacter: KeyForgeDB
 ## IconTexture: Interface\AddOns\KeyForge\Media\icon
 ## X-License: MIT

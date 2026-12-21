@@ -36,6 +36,13 @@ The button's icon changes while you hold a modifier, so you always see what the 
   buff (`/cancelaura`) before casting, but only when that modifier is pressed. Priests on
   WoW Forever get this set up automatically: heals cancel Shadowform, because Forever's
   Shadowform blocks healing spells.
+- **A second bar for a buff form.** Pick a switch spell (Shadowform, Stealth ...) and fill a
+  second layout. It lives on main bar page 2 and shows while the buff is on. Casting the switch
+  spell from a KeyForge key flips the page, in combat too, using `/changeactionbar`. A
+  second-bar spell that cancels the buff first, such as a heal in Shadowform, flips you back.
+  Out of combat, the page always follows the buff.
+- **Place on bars.** One click puts each key's macro on the button that key presses, for both
+  bars.
 - **Any key.** It starts with 1–6, Q, E, R, F, Z, X, C, V, G and T. You can add others (F1,
   H, BUTTON4 ...) and remove the ones you don't use.
 - **Keeps modifiers working.** WoW ignores a macro's `[mod:shift]` when Shift-<key> has its own
@@ -53,9 +60,21 @@ game. The folder must be named `KeyForge`.
 
 1. Type `/kf` (or `/keyforge`).
 2. Click **Spellbook**, then drag spells onto the grid.
-3. Drag the orange **macro icon** at the end of each row onto the bar button you press with
-   that key.
+3. Click **Place on bars**, or drag the orange **macro icon** at the end of each row onto the
+   bar button you press with that key.
 4. Right-click a cell to change who it targets, or what it drops before casting.
+
+### A second bar (Shadowform, Stealth ...)
+
+1. Drop the buff spell on the small square next to the **Second bar** tab.
+2. Open the **Second bar** tab. Empty cells there use your normal bar's spell (shown faded), so
+   you only fill in what's different.
+3. Put the switch spell itself on a key, for example Shift-X, so pressing it flips the bar.
+4. Click **Place on bars**. Second-bar macros (`KF2 <key>`) go on main bar page 2.
+
+Only keys bound to the main bar (`ACTIONBUTTON1`–`12`) can switch; WoW pages only that bar.
+In combat, the page flips only when you cast the switch spell, or cancel the buff, from a KeyForge
+key. If the buff drops some other way, the bar catches up when combat ends.
 
 | Command | What it does |
 |---|---|
@@ -77,8 +96,8 @@ KeyForge.MacroName("1")  --> "KF 1"
   mouseover targeting first, then warns you.
 - **No changes in combat.** WoW blocks editing macros and bindings during combat. Edits made
   then are applied as soon as combat ends.
-- **Character macros.** KeyForge uses your per-character macro slots, and falls back to account
-  macros when those are full.
+- **Character macros.** KeyForge uses your per-character macro slots (18), and falls back to
+  account macros when those are full. A second bar can use up to 12 more.
 - **Ctrl on a Mac** is the Control key, unless you've set WoW to treat Command as Ctrl.
 
 ## Compatibility
