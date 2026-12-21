@@ -1,0 +1,12 @@
+## Interface: 120100, 16001, 11509
+## Title: |cffff9a1fKey|rForge
+## Notes: Drag-and-drop key designer: one macro per key with different spells on Shift, Ctrl and Alt/Option.
+## Author: petermiles
+## Version: 0.1.0
+## SavedVariablesPerCharacter: KeyForgeDB
+## IconTexture: Interface\Icons\INV_Misc_Key_14
+## X-License: MIT
+## X-Website: https://github.com/petermiles/KeyForge
+
+Core.lua
+UI.lua
