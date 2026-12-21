@@ -79,7 +79,7 @@ eq("self + cursor + item", KF.BuildMacro({
 
 -- 7. leave form
 eq("leave form", KF.BuildMacro({ plain = spell(2061, { leave = "form", aura = nil }) }),
-  "#showtooltip\n/cancelform [nomod][mod:shift][mod:ctrl][mod:alt]\n/cast [@mouseover,help,nodead][] Flash Heal")
+  "#showtooltip\n/cancelform\n/cast [@mouseover,help,nodead][] Flash Heal")
 
 -- 8. empty row
 eq("empty row", KF.BuildMacro({}), nil)
@@ -99,10 +99,13 @@ eq("switch on normal bar", KF.BuildMacro({ plain = spell(589), shift = spell(154
 eq("switch on second bar", KF.BuildMacro({ plain = spell(589), shift = spell(15473) }, false, ctx2),
   "#showtooltip\n/changeactionbar [mod:shift] 1\n/cast [mod:shift] Shadowform; Shadow Word: Pain")
 eq("heal on second bar flips back", KF.BuildMacro({ plain = spell(2061) }, false, ctx2),
-  "#showtooltip\n/cancelaura [nomod][mod:shift][mod:ctrl][mod:alt] Shadowform\n"
-  .. "/changeactionbar [nomod][mod:shift][mod:ctrl][mod:alt] 1\n/cast [@mouseover,help,nodead][] Flash Heal")
-eq("heal on normal bar doesn't page", KF.BuildMacro({ plain = spell(2061) }, false, ctx1),
-  "#showtooltip\n/cancelaura [nomod][mod:shift][mod:ctrl][mod:alt] Shadowform\n/cast [@mouseover,help,nodead][] Flash Heal")
+  "#showtooltip\n/cancelaura Shadowform\n"
+  .. "/changeactionbar 1\n/cast [@mouseover,help,nodead][] Flash Heal")
+eq("heal on a normal-bar key flips back too (harmless on page 1)", KF.BuildMacro({ plain = spell(2061) }, false, ctx1),
+  "#showtooltip\n/cancelaura Shadowform\n"
+  .. "/changeactionbar 1\n/cast [@mouseover,help,nodead][] Flash Heal")
+eq("blank cell casts nothing", KF.BuildMacro({ plain = spell(589), shift = { kind = "none" } }),
+  "#showtooltip\n/cast Shadow Word: Pain")
 
 -- 11. key names
 eq("mouse4", KF.NormalizeKey("mouse4"), "BUTTON4")

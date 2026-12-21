@@ -139,6 +139,7 @@ local function targetConds(e, simple)
 end
 
 local function castText(e)
+  if e.kind == "none" then return nil end -- left empty on purpose (second bar)
   if e.kind == "item" then return "item:" .. e.id end
   return KF.SpellName(e.id) or e.name
 end
@@ -159,8 +160,8 @@ end
 -- row = { plain = entry, shift = entry, ctrl = entry, alt = entry }
 -- ctx (optional) = { switch = "Shadowform", layout = 1 or 2, page = 2 }: with a second bar,
 --   the switch spell on bar 1 also flips the main bar to page 2, and on bar 2 (where casting
---   it again turns it off) back to page 1; a bar-2 spell that cancels the switch buff first
---   (a heal in Shadowform) also flips back to page 1.
+--   it again turns it off) back to page 1; a spell that cancels the switch buff first (a heal
+--   in Shadowform) also flips back to page 1, from either bar.
 function KF.BuildMacro(row, simple, ctx)
   if not row then return nil end
   ctx = ctx or {}
@@ -172,7 +173,7 @@ function KF.BuildMacro(row, simple, ctx)
       local k = e.leave == "form" and "form" or ("aura:" .. e.aura)
       if not leaves[k] then leaves[k] = {}; leaveOrder[#leaveOrder + 1] = k end
       add(leaves[k], conds)
-      if ctx.switch and ctx.layout == 2 and e.leave == "aura" and e.aura == ctx.switch then add(toMain, conds) end
+      if ctx.switch and e.leave == "aura" and e.aura == ctx.switch then add(toMain, conds) end
     end
     if ctx.switch and e.kind == "spell" and name == ctx.switch then
       if ctx.layout == 2 then add(toMain, conds) else add(toAlt, conds) end
@@ -202,17 +203,28 @@ function KF.BuildMacro(row, simple, ctx)
     handle(e, name, conds)
   end
   if #casts == 0 then return nil end
+  -- conditions covering every modifier state need no condition at all (saves macro letters)
+  local function conds(list)
+    local seen = {}
+    for _, c in ipairs(list) do seen[c] = true end
+    if seen["[nomod]"] then
+      local all = true
+      for i = 2, #KF.MODS do if not seen["[" .. KF.MODS[i].cond .. "]"] then all = false end end
+      if all then return "" end
+    end
+    return table.concat(list) .. " "
+  end
   local lines = { "#showtooltip" }
   for _, k in ipairs(leaveOrder) do
     if k == "form" then
-      lines[#lines + 1] = "/cancelform " .. table.concat(leaves[k])
+      lines[#lines + 1] = ("/cancelform " .. conds(leaves[k])):gsub(" $", "")
     else
-      lines[#lines + 1] = "/cancelaura " .. table.concat(leaves[k]) .. " " .. k:sub(6)
+      lines[#lines + 1] = "/cancelaura " .. conds(leaves[k]) .. k:sub(6)
     end
   end
-  if #toMain > 0 then lines[#lines + 1] = "/changeactionbar " .. table.concat(toMain) .. " 1" end
+  if #toMain > 0 then lines[#lines + 1] = "/changeactionbar " .. conds(toMain) .. "1" end
   lines[#lines + 1] = "/cast " .. table.concat(casts, "; ")
-  if #toAlt > 0 then lines[#lines + 1] = "/changeactionbar " .. table.concat(toAlt) .. " " .. (ctx.page or 2) end
+  if #toAlt > 0 then lines[#lines + 1] = "/changeactionbar " .. conds(toAlt) .. (ctx.page or 2) end
   return table.concat(lines, "\n")
 end
 
@@ -261,7 +273,9 @@ function KF.EffectiveRow(key, layout)
   if layout ~= 2 then return DB.cells[key] end
   local row = {}
   for mod, e in pairs(DB.cells[key] or {}) do row[mod] = e end
-  for mod, e in pairs(DB.alt.cells[key] or {}) do row[mod] = e end
+  for mod, e in pairs(DB.alt.cells[key] or {}) do
+    if e.kind == "none" then row[mod] = nil else row[mod] = e end
+  end
   return next(row) and row or nil
 end
 function KF.MacroName(key, layout) return (layout == 2 and "KF2 " or "KF ") .. key end
@@ -452,6 +466,39 @@ function KF.Restore()
   DB.snapshot.keys = {}
   DB.opts.lockPage = false
   print_("Keybindings put back and the KF macros deleted. Your layout is kept; /kf brings it back.")
+end
+
+-- Fill a layout by spell name: spec[key][mod] = "Spell Name", or false to leave it empty
+-- (on the second bar: don't use the normal bar's spell). Returns the names it couldn't find.
+function KF.SpellID(name)
+  if not (C_Spell and C_Spell.GetSpellInfo) then return nil end
+  local ok, info = pcall(C_Spell.GetSpellInfo, name)
+  return ok and info and info.spellID or nil
+end
+function KF.ApplyLayout(spec, layout)
+  if not DB or InCombatLockdown() then return nil end
+  local missing = {}
+  for key, row in pairs(spec) do
+    if not tContains(DB.keys, key) then KF.AddKey(key) end
+    for mod, v in pairs(row) do
+      if v == false then
+        KF.SetCell(key, mod, layout == 2 and { kind = "none" } or nil, layout)
+      else
+        local id = KF.SpellID(v)
+        if id then KF.SetCell(key, mod, KF.NewEntry("spell", id), layout)
+        else missing[#missing + 1] = v end
+      end
+    end
+  end
+  KF.Rebuild()
+  return missing
+end
+function KF.SetSwitch(name)
+  local id = name and KF.SpellID(name)
+  if name and not id then return false end
+  DB.alt.switch = id and { id = id, name = KF.SpellName(id) } or nil
+  KF.Rebuild(); KF.SyncPage()
+  return true
 end
 
 ---------------------------------------------------------------------------------------------

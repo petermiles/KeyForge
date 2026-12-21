@@ -85,6 +85,15 @@ end
 
 local function openMenu(btn)
   local e = KF.Cell(btn.key, btn.mod, current)
+  if not e and current == 2 and KF.Cell(btn.key, btn.mod, 1) and MenuUtil and MenuUtil.CreateContextMenu then
+    MenuUtil.CreateContextMenu(btn, function(_, root)
+      root:CreateTitle(cellTitle(btn) .. " (from your normal bar)")
+      root:CreateButton("Leave empty on the second bar", function()
+        if notInCombat() then KF.SetCell(btn.key, btn.mod, { kind = "none" }, 2); KF.Rebuild() end
+      end)
+    end)
+    return
+  end
   if not e then return end
   if not (MenuUtil and MenuUtil.CreateContextMenu) then
     if notInCombat() then KF.SetCell(btn.key, btn.mod, nil, current); KF.Rebuild() end
@@ -92,6 +101,12 @@ local function openMenu(btn)
   end
   MenuUtil.CreateContextMenu(btn, function(_, root)
     root:CreateTitle(cellTitle(btn) .. ": " .. (e.kind == "item" and "item" or (KF.SpellName(e.id) or e.name or "?")))
+    if e.kind == "none" then
+      root:CreateButton("Use the normal bar's spell", function()
+        if notInCombat() then KF.SetCell(btn.key, btn.mod, nil, current); KF.Rebuild() end
+      end)
+      return
+    end
     if e.kind == "spell" then
       local tgt = root:CreateButton("Cast on")
       for _, t in ipairs(KF.TARGETS) do
@@ -144,6 +159,9 @@ local function cellOnEnter(btn)
   if current == 2 and not KF.OnMainBar(btn.key) then
     GameTooltip:SetText(btn.key .. " isn't a main bar key")
     GameTooltip:AddLine("Only keys bound to main bar buttons switch with the second bar. This key keeps its normal spells.", 1, 1, 1, true)
+  elseif e and e.kind == "none" then
+    GameTooltip:SetText(cellTitle(btn) .. ": empty on the second bar")
+    GameTooltip:AddLine("Right-click to use the normal bar's spell here again.", 1, 1, 1, true)
   elseif inherited then
     if e.kind == "item" then GameTooltip:SetItemByID(e.id) else GameTooltip:SetSpellByID(e.id) end
     GameTooltip:AddLine(" ")
@@ -324,7 +342,11 @@ function KF.RefreshUI()
       local inherited = false
       if not e and current == 2 then e = KF.Cell(key, c.mod, 1); inherited = e ~= nil end
       c:SetAlpha(usable and 1 or 0.3)
-      if e then
+      if e and e.kind == "none" then
+        c.icon:SetTexture(nil)
+        c:SetBackdropBorderColor(0.3, 0.3, 0.35, 1)
+        c.badge:SetText("|cff888888x|r")
+      elseif e then
         c.icon:SetTexture(e.kind == "item" and KF.ItemIcon(e.id) or KF.SpellIcon(e.id) or 134400)
         c.icon:SetDesaturated(inherited); c.icon:SetAlpha(inherited and 0.4 or 1)
         local t = e.target or "auto"
